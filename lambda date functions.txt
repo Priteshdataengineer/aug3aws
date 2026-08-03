@@ -1,0 +1,52 @@
+import boto3
+from datetime import datetime, timezone
+import os
+
+
+s3 = boto3.client('s3')
+
+def lambda_handler(event, context):
+
+    bucket_name =os.environ['bucket']
+    target_date_str = datetime.utcnow().strftime('%Y-%m-%d')
+    print("target_date-----------------",target_date_str)
+   
+    response = s3.list_objects_v2(Bucket=bucket_name)
+    print("response----------->",response)
+
+
+    all_objects = response.get('Contents', [])
+    print("all_objects-------------->",all_objects)
+	
+    if not all_objects:
+        return {"file_exists": "false", "reason": "bucket is empty"}
+    
+    # Match files where the date appears anywhere in the filename
+    matching_files = [
+        obj for obj in all_objects
+        if target_date_str in obj['Key']
+    ]
+
+    print("matching_files----------------->",matching_files)
+    
+    if not matching_files:
+        return {
+            "file_exists": "false",
+            "reason": f"no file found containing date {target_date_str}",
+            "target_date": target_date_str
+        }
+    
+    # Could be multiple files for the same day (customer_*, orders_*, etc.)
+    files_found = [
+        {"file_key": obj['Key'], "file_size": obj['Size']}
+        for obj in matching_files
+    ]
+    
+    print("files_found------------------>",files_found)
+    
+    return {
+        "file_exists": "true",
+        "bucket_name": bucket_name,
+        "files": files_found,
+        "target_date": target_date_str
+    }
